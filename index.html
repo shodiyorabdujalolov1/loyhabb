@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Scorpion & Lizard Skeleton Cursor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js va OrbitControls CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #030407;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            touch-action: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        .glass-hud {
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            background: rgba(12, 15, 22, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.65);
+        }
+        .hud-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .hud-btn:active {
+            transform: scale(0.95);
+        }
+        /* Maxsus range slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.15);
+            height: 4px;
+            border-radius: 4px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- Yuqori chap burchakda sarlavha va ko'rsatma -->
+    <div class="fixed top-5 left-6 pointer-events-none z-10 flex flex-col gap-1">
+        <div class="flex items-center gap-2">
+            <span id="statusDot" class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            <h1 class="text-white/90 font-semibold text-sm tracking-wider uppercase">3D Skelet Kursor</h1>
+        </div>
+        <p id="hintText" class="text-white/45 text-xs">
+            Sichqonchani harakatlantiring • Kamerani aylantirish uchun o'ng tugma yoki 2 barmoq
+        </p>
+    </div>
+
+    <!-- Yuqori o'ng burchakda tezkor kamera rejimlari -->
+    <div class="fixed top-5 right-5 z-10 flex flex-wrap justify-end gap-1.5 glass-hud p-1.5 rounded-2xl">
+        <button data-cam="angle" class="cam-btn hud-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-white/20 text-white">
+            3D Burchak
+        </button>
+        <button data-cam="top" class="cam-btn hud-btn px-3 py-1.5 rounded-xl text-xs font-medium text-white/60 hover:text-white hover:bg-white/10">
+            Tepadan
+        </button>
+        <button data-cam="side" class="cam-btn hud-btn px-3 py-1.5 rounded-xl text-xs font-medium text-white/60 hover:text-white hover:bg-white/10">
+            Yon tomondan
+        </button>
+        <button data-cam="free" class="cam-btn hud-btn px-3 py-1.5 rounded-xl text-xs font-medium text-white/60 hover:text-white hover:bg-white/10">
+            Erkin kamera
+        </button>
+    </div>
+
+    <!-- Pastki o'ng burchakda sozlamalar paneli -->
+    <div class="fixed bottom-5 right-5 z-10 flex flex-col items-end gap-2">
+        <div id="settingsPanel" class="glass-hud rounded-2xl p-4 text-white/85 text-xs flex flex-col gap-3.5 w-64">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                <span class="font-semibold tracking-wider uppercase text-[11px] text-white/90">3D Boshqaruv</span>
+                <button id="togglePanelBtn" class="text-white/50 hover:text-white text-base leading-none px-1">&minus;</button>
+            </div>
+
+            <!-- Jonivor turi (Chayon / Kaltakesak) -->
+            <div class="flex flex-col gap-1.5">
+                <span class="text-white/55 text-[11px]">Turi va tuzilishi:</span>
+                <div class="grid grid-cols-2 gap-1.5 bg-black/40 p-1 rounded-xl border border-white/10">
+                    <button id="modeScorpion" class="species-btn hud-btn py-1.5 rounded-lg bg-white/20 text-white font-medium text-[11px]">
+                        Chayon (3D)
+                    </button>
+                    <button id="modeLizard" class="species-btn hud-btn py-1.5 rounded-lg text-white/60 hover:text-white text-[11px]">
+                        Kaltakesak
+                    </button>
+                </div>
+            </div>
+
+            <!-- Skelet rangi / Neon yorug'lik -->
+            <div class="flex flex-col gap-1.5">
+                <span class="text-white/55 text-[11px]">Skelet nuri rangi:</span>
+                <div class="flex items-center justify-between gap-2 bg-black/40 p-1.5 rounded-xl border border-white/10">
+                    <button data-color="bone" class="color-btn hud-btn flex-1 py-1 rounded-lg bg-white/20 text-white text-[11px] font-medium flex items-center justify-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-100 shadow-[0_0_8px_#fff]"></span> Suyak
+                    </button>
+                    <button data-color="cyan" class="color-btn hud-btn flex-1 py-1 rounded-lg text-white/65 hover:text-white text-[11px] flex items-center justify-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span> Neon
+                    </button>
+                    <button data-color="amber" class="color-btn hud-btn flex-1 py-1 rounded-lg text-white/65 hover:text-white text-[11px] flex items-center justify-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span> Oltin
+                    </button>
+                </div>
+            </div>
+
+            <!-- Harakat tezligi -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex justify-between text-[11px]">
+                    <span class="text-white/55">Harakat tezligi:</span>
+                    <span id="speedLabel" class="text-white/90 font-mono">1.0x</span>
+                </div>
+                <input id="speedSlider" type="range" min="0.4" max="2.0" step="0.1" value="1.0" class="w-full">
+            </div>
+
+            <!-- Qovurg'alarni ko'rsatish -->
+            <div class="flex items-center justify-between pt-1 border-t border-white/10">
+                <span class="text-white/60 text-[11px]">3D Qovurg'a qafasi:</span>
+                <button id="ribToggleBtn" class="hud-btn px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-medium">
+                    Yoqilgan
+                </button>
+            </div>
+        </div>
+
+        <!-- Yig'ilgan holatdagi tugma -->
+        <button id="expandPanelBtn" class="hidden glass-hud hud-btn px-3.5 py-2 rounded-full text-white/85 hover:text-white text-xs font-medium flex items-center gap-2">
+            <span>Sozlamalar</span>
+            <span class="text-white/50">+</span>
+        </button>
+    </div>
+
+    <script>
+        /**
+         * 3D Procedural Skeletal Creature (Scorpion & Lizard)
+         * Three.js + 3D Analytical Inverse Kinematics + Articulated Spine & Tail
+         */
+
+        // 1. Sahna, Kamera va Renderer sozlamalari
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x04060a);
+        scene.fog = new THREE.FogExp2(0x04060a, 0.014);
+
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 250);
+        camera.position.set(0, 26, 32);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.25;
+        container.appendChild(renderer.domElement);
+
+        // OrbitControls (Erkin kamera va zoom uchun)
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI * 0.48; // Yer ostiga tushib ketmaslik uchun
+        controls.minDistance = 8;
+        controls.maxDistance = 85;
+        // Sichqoncha chap tugmasi harakatlanish uchun, o'ng tugma kamerani aylantirish uchun
+        controls.mouseButtons = {
+            LEFT: null,
+            MIDDLE: THREE.MOUSE.DOLLY,
+            RIGHT: THREE.MOUSE.ROTATE
+        };
+
+        // 2. Yorug'lik (Atmospheric 3D Lighting)
+        const ambientLight = new THREE.AmbientLight(0x28354a, 1.4);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+        dirLight.position.set(18, 36, 22);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 5;
+        dirLight.shadow.camera.far = 100;
+        const d = 35;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        // Jonivor atrofida yuradigan dinamik neon nuqta chiroq
+        const creatureGlowLight = new THREE.PointLight(0xdbeafe, 1.6, 28);
+        creatureGlowLight.position.set(0, 6, 0);
+        scene.add(creatureGlowLight);
+
+        // 3. 3D Pol va Grid (Zamin)
+        const groundGeo = new THREE.PlaneGeometry(300, 300);
+        const groundMat = new THREE.MeshStandardMaterial({
+            color: 0x060911,
+            roughness: 0.75,
+            metalness: 0.25
+        });
+        const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+        groundMesh.rotation.x = -Math.PI / 2;
+        groundMesh.receiveShadow = true;
+        scene.add(groundMesh);
+
+        const gridHelper = new THREE.GridHelper(160, 80, 0x1e293b, 0x0f172a);
+        gridHelper.position.y = 0.01;
+        scene.add(gridHelper);
+
+        // Kursor nishoni (3D Ground Target Ring)
+        const cursorGroup = new THREE.Group();
+        const ringGeo = new THREE.RingGeometry(0.45, 0.62, 32);
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.75
+        });
+        const cursorRing = new THREE.Mesh(ringGeo, ringMat);
+        cursorRing.rotation.x = -Math.PI / 2;
+        cursorRing.position.y = 0.04;
+        cursorGroup.add(cursorRing);
+
+        const dotGeo = new THREE.CircleGeometry(0.16, 16);
+        const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+        const cursorDot = new THREE.Mesh(dotGeo, dotMat);
+        cursorDot.rotation.x = -Math.PI / 2;
+        cursorDot.position.y = 0.05;
+        cursorGroup.add(cursorDot);
+        scene.add(cursorGroup);
+
+        // 4. Konfiguratsiya va Rang Palitralari
+        const State = {
+            scorpionMode: true, // true = Chayon (qisqichlar va ko'tarilgan dum), false = Kaltakesak
+            showRibs: true,
+            speedMultiplier: 1.0,
+            cameraMode: 'angle', // 'angle', 'top', 'side', 'free'
+            theme: 'bone'
+        };
+
+        const Themes = {
+            bone: {
+                boneColor: 0xf1f5f9,
+                emissive: 0x334155,
+                jointColor: 0xffffff,
+                jointEmissive: 0x94a3b8,
+                lightColor: 0xe2e8f0,
+                cursorColor: 0x94a3b8
+            },
+            cyan: {
+                boneColor: 0xe0f2fe,
+                emissive: 0x0284c7,
+                jointColor: 0x38bdf8,
+                jointEmissive: 0x0ea5e9,
+                lightColor: 0x38bdf8,
+                cursorColor: 0x22d3ee
+            },
+            amber: {
+                boneColor: 0xfef3c7,
+                emissive: 0xb45309,
+                jointColor: 0xfbbf24,
+                jointEmissive: 0xf59e0b,
+                lightColor: 0xfbbf24,
+                cursorColor: 0xf59e0b
+            }
+        };
+
+        // Umumiy 3D materiallar
+        const boneMaterial = new THREE.MeshStandardMaterial({
+            color: Themes.bone.boneColor,
+            emissive: Themes.bone.emissive,
+            emissiveIntensity: 0.45,
+            roughness: 0.3,
+            metalness: 0.2
+        });
+
+        const jointMaterial = new THREE.MeshStandardMaterial({
+            color: Themes.bone.jointColor,
+            emissive: Themes.bone.jointEmissive,
+            emissiveIntensity: 0.75,
+            roughness: 0.2,
+            metalness: 0.4
+        });
+
+        const ribMaterial = new THREE.MeshStandardMaterial({
+            color: Themes.bone.boneColor,
+            emissive: Themes.bone.emissive,
+            emissiveIntensity: 0.35,
+            roughness: 0.4,
+            metalness: 0.15
+        });
+
+        // 5. 3D Geometriya Yordamchilari (Ikki 3D nuqta orasida suyak silindrini joylashtirish)
+        const upVec = new THREE.Vector3(0, 1, 0);
+        function alignBoneMesh(mesh, p1, p2) {
+            const dir = new THREE.Vector3().subVectors(p2, p1);
+            const len = dir.length();
+            if (len < 0.0001) return;
+            mesh.position.copy(p1).addScaledVector(dir, 0.5);
+            mesh.scale.set(1, len, 1);
+            mesh.quaternion.setFromUnitVectors(upVec, dir.normalize());
+        }
+
+        // Birlik silindr (balandligi 1)
+        const unitCylinderGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
+        const sphereJointGeo = new THREE.SphereGeometry(1, 12, 12);
+
+        /**
+         * 3D Umurtqa Segmenti
+         */
+        class SpineSegment3D {
+            constructor(parentGroup, x, y, z, length, radius, index) {
+                this.pos = new THREE.Vector3(x, y, z);
+                this.length = length;
+                this.radius = radius;
+                this.angleY = 0; // Gorizontal tekislikdagi burchak
+                this.index = index;
+
+                // Umurtqa bo'g'in shari (Vertebra)
+                this.jointMesh = new THREE.Mesh(sphereJointGeo, jointMaterial);
+                const jScale = Math.max(0.14, radius * 0.28);
+                this.jointMesh.scale.set(jScale, jScale * 0.85, jScale);
+                this.jointMesh.castShadow = true;
+                parentGroup.add(this.jointMesh);
+
+                // Oldingi umurtqa bilan bog'lovchi suyak
+                this.linkMesh = new THREE.Mesh(unitCylinderGeo, boneMaterial);
+                const lScale = Math.max(0.08, radius * 0.16);
+                this.linkMesh.scale.set(lScale, 1, lScale);
+                this.linkMesh.castShadow = true;
+                parentGroup.add(this.linkMesh);
+
+                // Yuqori umurtqa tikanlari (Dorsal spines)
+                this.spineFinMesh = new THREE.Mesh(unitCylinderGeo, jointMaterial);
+                this.spineFinMesh.castShadow = true;
+                parentGroup.add(this.spineFinMesh);
+
+                // Chap va O'ng 3D Qovurg'alar (Ribs)
+                this.leftRibGroup = new THREE.Group();
+                this.rightRibGroup = new THREE.Group();
+
+                if (radius > 0.25) {
+                    const ribCurvePtsLeft = [
+                        new THREE.Vector3(0, 0, 0),
+                        new THREE.Vector3(-radius * 0.65, -radius * 0.15, -radius * 0.25),
+                        new THREE.Vector3(-radius * 0.95, -radius * 0.65, -radius * 0.45),
+                        new THREE.Vector3(-radius * 0.6, -radius * 1.05, -radius * 0.55)
+                    ];
+                    const ribCurvePtsRight = [
+                        new THREE.Vector3(0, 0, 0),
+                        new THREE.Vector3(radius * 0.65, -radius * 0.15, -radius * 0.25),
+                        new THREE.Vector3(radius * 0.95, -radius * 0.65, -radius * 0.45),
+                        new THREE.Vector3(radius * 0.6, -radius * 1.05, -radius * 0.55)
+                    ];
+
+                    const tubeRadius = Math.max(0.04, radius * 0.065);
+                    const leftGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribCurvePtsLeft), 8, tubeRadius, 6, false);
+                    const rightGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribCurvePtsRight), 8, tubeRadius, 6, false);
+
+                    const leftMesh = new THREE.Mesh(leftGeo, ribMaterial);
+                    const rightMesh = new THREE.Mesh(rightGeo, ribMaterial);
+                    leftMesh.castShadow = true;
+                    rightMesh.castShadow = true;
+
+                    this.leftRibGroup.add(leftMesh);
+                    this.rightRibGroup.add(rightMesh);
+                }
+
+                parentGroup.add(this.leftRibGroup);
+                parentGroup.add(this.rightRibGroup);
+            }
+
+            follow(targetPos, targetY, maxBend = 0.45) {
+                const dx = targetPos.x - this.pos.x;
+                const dz = targetPos.z - this.pos.z;
+                let desiredAngle = Math.atan2(dz, dx);
+
+                let diff = desiredAngle - this.angleY;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+
+                if (Math.abs(diff) > maxBend) {
+                    desiredAngle = this.angleY + Math.sign(diff) * maxBend;
+                }
+
+                this.angleY = desiredAngle;
+                this.pos.x = targetPos.x - Math.cos(this.angleY) * this.length;
+                this.pos.z = targetPos.z - Math.sin(this.angleY) * this.length;
+                // Balandlikni silliq moslashtirish
+                this.pos.y = THREE.MathUtils.lerp(this.pos.y, targetY, 0.35);
+            }
+
+            syncMeshes(prevPos) {
+                this.jointMesh.position.copy(this.pos);
+
+                if (prevPos) {
+                    alignBoneMesh(this.linkMesh, prevPos, this.pos);
+                    const lScale = Math.max(0.07, this.radius * 0.16);
+                    this.linkMesh.scale.x = lScale;
+                    this.linkMesh.scale.z = lScale;
+                }
+
+                // Umurtqa ustidagi tikan suyak
+                const finTop = new THREE.Vector3(
+                    this.pos.x - Math.cos(this.angleY) * (this.radius * 0.25),
+                    this.pos.y + this.radius * 0.48,
+                    this.pos.z - Math.sin(this.angleY) * (this.radius * 0.25)
+                );
+                alignBoneMesh(this.spineFinMesh, this.pos, finTop);
+                const fScale = Math.max(0.03, this.radius * 0.06);
+                this.spineFinMesh.scale.x = fScale;
+                this.spineFinMesh.scale.z = fScale;
+
+                // Qovurg'alarni joylashtirish
+                this.leftRibGroup.visible = State.showRibs;
+                this.rightRibGroup.visible = State.showRibs;
+                if (State.showRibs) {
+                    this.leftRibGroup.position.copy(this.pos);
+                    this.rightRibGroup.position.copy(this.pos);
+                    // Qovurg'alar umurtqa yo'nalishiga perpendikulyar turadi
+                    const rotY = -this.angleY + Math.PI * 0.5;
+                    this.leftRibGroup.rotation.y = rotY;
+                    this.rightRibGroup.rotation.y = rotY;
+                }
+            }
+        }
+
+        /**
+         * 3D Oyoq Tizimi (3D Inverse Kinematics)
+         */
+        class Limb3D {
+            constructor(parentGroup, spineIndex, side, upperLen, lowerLen, idealAngle, idealDist, isPincer = false) {
+                this.spineIndex = spineIndex;
+                this.side = side; // -1 (chap), 1 (o'ng)
+                this.upperLen = upperLen;
+                this.lowerLen = lowerLen;
+                this.idealAngle = idealAngle;
+                this.idealDist = idealDist;
+                this.isPincer = isPincer;
+
+                this.hipPos = new THREE.Vector3();
+                this.kneePos = new THREE.Vector3();
+                this.footPos = new THREE.Vector3();
+
+                this.isStepping = false;
+                this.stepProgress = 0;
+                this.stepStart = new THREE.Vector3();
+                this.stepTarget = new THREE.Vector3();
+                this.initialized = false;
+
+                // 3D Suyak va bo'g'in mesh'lari
+                const boneThickness = isPincer ? 0.14 : 0.10;
+                this.femurMesh = new THREE.Mesh(unitCylinderGeo, boneMaterial);
+                this.femurMesh.scale.set(boneThickness, 1, boneThickness);
+                this.femurMesh.castShadow = true;
+                parentGroup.add(this.femurMesh);
+
+                this.tibiaMesh = new THREE.Mesh(unitCylinderGeo, boneMaterial);
+                this.tibiaMesh.scale.set(boneThickness * 0.85, 1, boneThickness * 0.85);
+                this.tibiaMesh.castShadow = true;
+                parentGroup.add(this.tibiaMesh);
+
+                this.hipJoint = new THREE.Mesh(sphereJointGeo, jointMaterial);
+                this.hipJoint.scale.setScalar(boneThickness * 1.4);
+                parentGroup.add(this.hipJoint);
+
+                this.kneeJoint = new THREE.Mesh(sphereJointGeo, jointMaterial);
+                this.kneeJoint.scale.setScalar(boneThickness * 1.5);
+                this.kneeJoint.castShadow = true;
+                parentGroup.add(this.kneeJoint);
+
+                this.footJoint = new THREE.Mesh(sphereJointGeo, jointMaterial);
+                this.footJoint.scale.setScalar(boneThickness * 1.1);
+                parentGroup.add(this.footJoint);
+
+                // Panja tirnoqlari yoki Chayon qisqichlari (Pincers)
+                this.clawGroup = new THREE.Group();
+                if (this.isPincer) {
+                    const clawUpper = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.35, 8), jointMaterial);
+                    clawUpper.rotation.z = -Math.PI / 2;
+                    clawUpper.position.set(0.65, 0.14, 0);
+                    clawUpper.castShadow = true;
+
+                    const clawLower = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.25, 8), boneMaterial);
+                    clawLower.rotation.z = -Math.PI / 2;
+                    clawLower.position.set(0.6, -0.14, 0);
+                    clawLower.castShadow = true;
+
+                    this.clawUpper = clawUpper;
+                    this.clawLower = clawLower;
+                    this.clawGroup.add(clawUpper, clawLower);
+                } else {
+                    // 3 ta 3D panja barmog'i
+                    for (let t = -1; t <= 1; t++) {
+                        const toe = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.55, 6), jointMaterial);
+                        toe.rotation.z = -Math.PI / 2;
+                        toe.rotation.y = t * 0.38;
+                        toe.position.set(Math.cos(t * 0.38) * 0.25, 0.02, Math.sin(t * 0.38) * 0.25);
+                        this.clawGroup.add(toe);
+                    }
+                }
+                parentGroup.add(this.clawGroup);
+            }
+
+            computeIdealFoot(seg, velX, velZ) {
+                const perpAngle = seg.angleY + (Math.PI * 0.5) * this.side;
+                const hipOffset = seg.radius * 0.55;
+
+                this.hipPos.set(
+                    seg.pos.x + Math.cos(perpAngle) * hipOffset,
+                    seg.pos.y - 0.1,
+                    seg.pos.z + Math.sin(perpAngle) * hipOffset
+                );
+
+                const worldAngle = seg.angleY + this.idealAngle * this.side;
+                return new THREE.Vector3(
+                    this.hipPos.x + Math.cos(worldAngle) * this.idealDist + velX * 3.5,
+                    0.06,
+                    this.hipPos.z + Math.sin(worldAngle) * this.idealDist + velZ * 3.5
+                );
+            }
+
+            update(seg, velX, velZ, oppositeStepping, time) {
+                const idealPos = this.computeIdealFoot(seg, velX, velZ);
+
+                if (!this.initialized) {
+                    this.footPos.copy(idealPos);
+                    this.initialized = true;
+                }
+
+                // Chayon qisqichlari havoda turadi va ochilib-yopiladi
+                if (this.isPincer) {
+                    const wave = Math.sin(time * 0.004 + this.side) * 0.18;
+                    const reachAngle = seg.angleY + (0.58 + wave) * this.side;
+                    const reachDist = (this.upperLen + this.lowerLen) * 0.78;
+                    const targetPincer = new THREE.Vector3(
+                        this.hipPos.x + Math.cos(reachAngle) * reachDist,
+                        seg.pos.y + 0.35 + Math.sin(time * 0.005) * 0.15,
+                        this.hipPos.z + Math.sin(reachAngle) * reachDist
+                    );
+                    this.footPos.lerp(targetPincer, 0.22);
+                    this.solve3DIK(seg.angleY, time);
+                    this.syncMeshes(seg.angleY, time);
+                    return;
+                }
+
+                const distToIdeal = Math.hypot(this.footPos.x - idealPos.x, this.footPos.z - idealPos.z);
+                const distFromHip = this.hipPos.distanceTo(this.footPos);
+                const maxReach = (this.upperLen + this.lowerLen) * 0.94;
+
+                if (!this.isStepping && (distToIdeal > this.idealDist * 0.68 || distFromHip > maxReach)) {
+                    if (!oppositeStepping || distFromHip > maxReach) {
+                        this.isStepping = true;
+                        this.stepProgress = 0;
+                        this.stepStart.copy(this.footPos);
+                        this.stepTarget.set(
+                            idealPos.x + velX * 4.0,
+                            0.06,
+                            idealPos.z + velZ * 4.0
+                        );
+                    }
+                }
+
+                if (this.isStepping) {
+                    const speed = Math.hypot(velX, velZ);
+                    const stepInc = THREE.MathUtils.clamp((0.14 + speed * 0.18) * State.speedMultiplier, 0.12, 0.38);
+                    this.stepProgress += stepInc;
+
+                    if (this.stepProgress >= 1) {
+                        this.stepProgress = 1;
+                        this.isStepping = false;
+                        this.footPos.copy(this.stepTarget);
+                    } else {
+                        const t = this.stepProgress;
+                        const smooth = t * t * (3 - 2 * t);
+                        this.footPos.x = THREE.MathUtils.lerp(this.stepStart.x, this.stepTarget.x, smooth);
+                        this.footPos.z = THREE.MathUtils.lerp(this.stepStart.z, this.stepTarget.z, smooth);
+                        // 3D ark (yoy) bo'ylab oyoqni yerdan ko'tarish
+                        this.footPos.y = 0.06 + Math.sin(t * Math.PI) * 1.15;
+                    }
+                } else {
+                    this.footPos.y = 0.06;
+                }
+
+                this.solve3DIK(seg.angleY, time);
+                this.syncMeshes(seg.angleY, time);
+            }
+
+            solve3DIK(spineAngleY) {
+                const diff = new THREE.Vector3().subVectors(this.footPos, this.hipPos);
+                let dist = diff.length();
+                const maxDist = (this.upperLen + this.lowerLen) * 0.98;
+                const minDist = Math.abs(this.upperLen - this.lowerLen) + 0.1;
+                dist = THREE.MathUtils.clamp(dist, minDist, maxDist);
+
+                const dir = diff.clone().normalize();
+
+                // Cosinuslar teoremasi orqali bo'g'in burchagi
+                const cosA = (this.upperLen * this.upperLen + dist * dist - this.lowerLen * this.lowerLen) / (2 * this.upperLen * dist);
+                const angleA = Math.acos(THREE.MathUtils.clamp(cosA, -1, 1));
+
+                // Tizza har doim yuqoriga va biroz tashqariga bukiladi (3D pole vector)
+                const outVec = new THREE.Vector3(
+                    Math.cos(spineAngleY + (Math.PI * 0.5) * this.side) * 0.45,
+                    1.0,
+                    Math.sin(spineAngleY + (Math.PI * 0.5) * this.side) * 0.45
+                ).normalize();
+
+                // Tekislik normalini topish
+                const bendAxis = new THREE.Vector3().crossVectors(dir, outVec).normalize();
+                const kneeDir = dir.clone().applyAxisAngle(bendAxis, angleA);
+
+                this.kneePos.copy(this.hipPos).addScaledVector(kneeDir, this.upperLen);
+                // Tizza yerga tegib ketmasligi uchun
+                if (this.kneePos.y < 0.35) this.kneePos.y = 0.35;
+            }
+
+            syncMeshes(spineAngleY, time) {
+                const boneThickness = this.isPincer ? 0.14 : 0.10;
+
+                alignBoneMesh(this.femurMesh, this.hipPos, this.kneePos);
+                this.femurMesh.scale.x = boneThickness;
+                this.femurMesh.scale.z = boneThickness;
+
+                alignBoneMesh(this.tibiaMesh, this.kneePos, this.footPos);
+                this.tibiaMesh.scale.x = boneThickness * 0.85;
+                this.tibiaMesh.scale.z = boneThickness * 0.85;
+
+                this.hipJoint.position.copy(this.hipPos);
+                this.kneeJoint.position.copy(this.kneePos);
+                this.footJoint.position.copy(this.footPos);
+
+                this.clawGroup.position.copy(this.footPos);
+                if (this.isPincer) {
+                    const aimAngle = Math.atan2(this.footPos.z - this.kneePos.z, this.footPos.x - this.kneePos.x);
+                    this.clawGroup.rotation.y = -aimAngle;
+                    const pinch = Math.sin(time * 0.006 + this.side) * 0.18;
+                    if (this.clawUpper && this.clawLower) {
+                        this.clawUpper.rotation.z = -Math.PI / 2 + 0.22 + pinch;
+                        this.clawLower.rotation.z = -Math.PI / 2 - 0.22 - pinch;
+                    }
+                } else {
+                    const footDirAngle = Math.atan2(this.footPos.z - this.hipPos.z, this.footPos.x - this.hipPos.x);
+                    this.clawGroup.rotation.y = -footDirAngle;
+                }
+            }
+        }
+
+        /**
+         * Asosiy 3D Skelet Jonivor (Creature3D)
+         */
+        class Creature3D {
+            constructor() {
+                this.rootGroup = new THREE.Group();
+                scene.add(this.rootGroup);
+
+                this.headPos = new THREE.Vector3(0, 1.85, 0);
+                this.headAngleY = 0;
+                this.velX = 0;
+                this.velZ = 0;
+
+                this.segments = [];
+                this.limbPairs = [];
+                this.headGroup = null;
+                this.stingerMesh = null;
+
+                this.buildSkeleton();
+            }
+
+            clearSkeleton() {
+                while (this.rootGroup.children.length > 0) {
+                    this.rootGroup.remove(this.rootGroup.children[0]);
+                }
+                this.segments = [];
+                this.limbPairs = [];
+            }
+
+            buildSkeleton() {
+                this.clearSkeleton();
+
+                const totalSegments = 34;
+                const baseHeight = 1.85;
+                let curX = this.headPos.x;
+
+                for (let i = 0; i < totalSegments; i++) {
+                    let radius;
+                    if (i === 0) {
+                        radius = 0.75;
+                    } else if (i < 4) {
+                        radius = 0.65 + i * 0.2;
+                    } else if (i < 16) {
+                        const t = (i - 4) / 12;
+                        radius = 1.25 + Math.sin(t * Math.PI) * 0.45;
+                    } else {
+                        const tailT = (i - 16) / (totalSegments - 16);
+                        radius = Math.max(0.16, 1.25 * Math.pow(1 - tailT, 1.3));
+                    }
+
+                    const segLen = i < 16 ? 1.15 : Math.max(0.75, 1.15 - (i - 16) * 0.02);
+                    const seg = new SpineSegment3D(this.rootGroup, curX, baseHeight, this.headPos.z, segLen, radius, i);
+                    this.segments.push(seg);
+                    curX -= segLen;
+                }
+
+                // 3D Bosh suyagi (Skull)
+                this.buildHead();
+
+                // Chayon dum uchidagi zaharli nish (Stinger)
+                const stingerGeo = new THREE.ConeGeometry(0.24, 1.15, 10);
+                stingerGeo.rotateZ(-Math.PI * 0.65);
+                this.stingerMesh = new THREE.Mesh(stingerGeo, jointMaterial);
+                this.stingerMesh.castShadow = true;
+                this.rootGroup.add(this.stingerMesh);
+
+                // Oyoqlarni o'rnatish (4 juft oyoq + Chayon rejimida oldingi qisqichlar)
+                const legSpineIndices = [4, 7, 11, 15];
+                legSpineIndices.forEach((segIdx, idx) => {
+                    const isFront = idx === 0;
+                    const isHind = idx === legSpineIndices.length - 1;
+
+                    const isPincer = isFront && State.scorpionMode;
+                    const upperLen = isPincer ? 2.6 : (isFront ? 2.1 : (isHind ? 2.8 : 2.4));
+                    const lowerLen = isPincer ? 2.8 : (isFront ? 2.3 : (isHind ? 3.1 : 2.6));
+                    const idealAngle = isFront ? 0.85 : (isHind ? 1.85 : 1.35);
+                    const idealDist = (upperLen + lowerLen) * 0.66;
+
+                    const leftLimb = new Limb3D(this.rootGroup, segIdx, -1, upperLen, lowerLen, idealAngle, idealDist, isPincer);
+                    const rightLimb = new Limb3D(this.rootGroup, segIdx, 1, upperLen, lowerLen, idealAngle, idealDist, isPincer);
+
+                    this.limbPairs.push({ left: leftLimb, right: rightLimb });
+                });
+            }
+
+            buildHead() {
+                this.headGroup = new THREE.Group();
+
+                // Asosiy bosh suyagi
+                const craniumGeo = new THREE.ConeGeometry(0.85, 2.2, 6);
+                craniumGeo.rotateZ(-Math.PI / 2);
+                craniumGeo.scale(1, 0.65, 1.15);
+                const cranium = new THREE.Mesh(craniumGeo, boneMaterial);
+                cranium.position.set(0.6, 0.05, 0);
+                cranium.castShadow = true;
+                this.headGroup.add(cranium);
+
+                // Ko'zlar (porlab turuvchi)
+                const eyeGeo = new THREE.SphereGeometry(0.16, 10, 10);
+                const leftEye = new THREE.Mesh(eyeGeo, jointMaterial);
+                leftEye.position.set(0.45, 0.28, -0.45);
+                const rightEye = new THREE.Mesh(eyeGeo, jointMaterial);
+                rightEye.position.set(0.45, 0.28, 0.45);
+                this.headGroup.add(leftEye, rightEye);
+
+                // Oldingi jag'lar / Antennalar (Mandibles)
+                const mandibleGeo = new THREE.ConeGeometry(0.08, 0.9, 6);
+                mandibleGeo.rotateZ(-Math.PI / 2);
+                this.leftMandible = new THREE.Mesh(mandibleGeo, jointMaterial);
+                this.leftMandible.position.set(1.65, -0.1, -0.25);
+                this.leftMandible.rotation.y = 0.25;
+
+                this.rightMandible = new THREE.Mesh(mandibleGeo, jointMaterial);
+                this.rightMandible.position.set(1.65, -0.1, 0.25);
+                this.rightMandible.rotation.y = -0.25;
+
+                this.headGroup.add(this.leftMandible, this.rightMandible);
+                this.rootGroup.add(this.headGroup);
+            }
+
+            update(targetX, targetZ, time) {
+                const dx = targetX - this.headPos.x;
+                const dz = targetZ - this.headPos.z;
+                const dist = Math.hypot(dx, dz);
+
+                if (dist > 0.45) {
+                    const desiredAngle = Math.atan2(dz, dx);
+                    let diff = desiredAngle - this.headAngleY;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+
+                    this.headAngleY += diff * 0.14;
+
+                    const moveSpeed = Math.min(dist * 0.09, 0.85) * State.speedMultiplier;
+                    const slither = Math.sin(time * 0.011) * Math.min(moveSpeed * 0.22, 0.16);
+                    const perp = this.headAngleY + Math.PI * 0.5;
+
+                    this.velX = Math.cos(this.headAngleY) * moveSpeed + Math.cos(perp) * slither;
+                    this.velZ = Math.sin(this.headAngleY) * moveSpeed + Math.sin(perp) * slither;
+
+                    this.headPos.x += this.velX;
+                    this.headPos.z += this.velZ;
+                } else {
+                    this.velX *= 0.82;
+                    this.velZ *= 0.82;
+                }
+
+                // Nafas olish va yurish balandligi tebranishi
+                const walkBob = Math.sin(time * 0.014) * Math.min(Math.hypot(this.velX, this.velZ) * 0.35, 0.14);
+                this.headPos.y = 1.85 + Math.sin(time * 0.003) * 0.08 + walkBob;
+
+                // Bosh mesh'ini yangilash
+                this.headGroup.position.copy(this.headPos);
+                this.headGroup.rotation.y = -this.headAngleY;
+                const jawTwitch = Math.sin(time * 0.009) * 0.14;
+                this.leftMandible.rotation.y = 0.25 + jawTwitch;
+                this.rightMandible.rotation.y = -0.25 - jawTwitch;
+
+                // Birinchi segment boshga birikadi
+                this.segments[0].pos.copy(this.headPos);
+                this.segments[0].angleY = this.headAngleY;
+                this.segments[0].syncMeshes(null);
+
+                // Qolgan umurtqa va dum segmentlarini yangilash
+                for (let i = 1; i < this.segments.length; i++) {
+                    const prev = this.segments[i - 1];
+                    const curr = this.segments[i];
+
+                    let targetY = 1.85 + Math.sin(time * 0.003 - i * 0.25) * 0.07;
+
+                    // Dum qismi (i > 16)
+                    if (i > 16) {
+                        const tailRatio = (i - 16) / (this.segments.length - 16);
+                        if (State.scorpionMode) {
+                            // Chayon dumi yuqoriga va oldinga qayriladi!
+                            targetY = 1.85 + Math.sin(tailRatio * Math.PI * 0.85) * 3.8 + Math.sin(time * 0.005) * 0.2;
+                        } else {
+                            // Kaltakesak dumi yerga yaqin ilonsimon tebranadi
+                            targetY = THREE.MathUtils.lerp(1.85, 0.45, tailRatio);
+                        }
+                    }
+
+                    // Dumda yonlama ilonsimon to'lqin
+                    const waveOffset = new THREE.Vector3().copy(prev.pos);
+                    if (i > 15) {
+                        const wave = Math.sin(time * 0.006 - i * 0.35) * ((i - 15) * 0.025);
+                        waveOffset.x += Math.cos(prev.angleY + Math.PI * 0.5) * wave;
+                        waveOffset.z += Math.sin(prev.angleY + Math.PI * 0.5) * wave;
+                    }
+
+                    curr.follow(waveOffset, targetY, 0.34);
+                    curr.syncMeshes(prev.pos);
+                }
+
+                // Chayon nishini dum uchiga o'rnatish
+                const lastSeg = this.segments[this.segments.length - 1];
+                this.stingerMesh.visible = State.scorpionMode;
+                if (State.scorpionMode && lastSeg) {
+                    this.stingerMesh.position.set(
+                        lastSeg.pos.x + Math.cos(lastSeg.angleY) * 0.45,
+                        lastSeg.pos.y + 0.25,
+                        lastSeg.pos.z + Math.sin(lastSeg.angleY) * 0.45
+                    );
+                    this.stingerMesh.rotation.y = -lastSeg.angleY;
+                }
+
+                // Oyoqlarni yangilash
+                for (const pair of this.limbPairs) {
+                    const seg = this.segments[pair.left.spineIndex];
+                    if (!seg) continue;
+                    pair.left.update(seg, this.velX, this.velZ, pair.right.isStepping, time);
+                    pair.right.update(seg, this.velX, this.velZ, pair.left.isStepping, time);
+                }
+
+                // Jonivor ustidagi yorug'likni siljitish
+                creatureGlowLight.position.set(this.headPos.x, 7, this.headPos.z);
+            }
+        }
+
+        const creature = new Creature3D();
+
+        // 6. Raycaster orqali Sichqoncha/Touch 3D koordinatasini aniqlash
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2(0, 0);
+        const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const worldTarget = new THREE.Vector3(6, 0, 0);
+        let userInteracted = false;
+        let lastInteractionTime = Date.now();
+
+        function handlePointerMove(clientX, clientY) {
+            pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+            pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(pointerNDC, camera);
+            const hitPoint = new THREE.Vector3();
+            if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+                // Juda uzoqqa ketib qolmasligi uchun chegaralash
+                worldTarget.x = THREE.MathUtils.clamp(hitPoint.x, -65, 65);
+                worldTarget.z = THREE.MathUtils.clamp(hitPoint.z, -65, 65);
+                userInteracted = true;
+                lastInteractionTime = Date.now();
+            }
+        }
+
+        window.addEventListener('mousemove', (e) => handlePointerMove(e.clientX, e.clientY));
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1) {
+                handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        // 7. Kamera Rejimlari Boshqaruvi
+        function updateCameraFollow() {
+            const hx = creature.headPos.x;
+            const hz = creature.headPos.z;
+
+            if (State.cameraMode === 'free') {
+                controls.update();
+                return;
+            }
+
+            const desiredTarget = new THREE.Vector3(hx, 1.2, hz);
+            controls.target.lerp(desiredTarget, 0.08);
+
+            const desiredCamPos = new THREE.Vector3();
+            if (State.cameraMode === 'angle') {
+                desiredCamPos.set(hx - 14, 22, hz + 24);
+            } else if (State.cameraMode === 'top') {
+                desiredCamPos.set(hx, 34, hz + 0.5);
+            } else if (State.cameraMode === 'side') {
+                const sideAngle = creature.headAngleY + Math.PI * 0.5;
+                desiredCamPos.set(
+                    hx + Math.cos(sideAngle) * 22,
+                    8.5,
+                    hz + Math.sin(sideAngle) * 22
+                );
+            }
+
+            camera.position.lerp(desiredCamPos, 0.05);
+            controls.update();
+        }
+
+        // 8. UI Tugmalar Hodisalari
+        const camBtns = document.querySelectorAll('.cam-btn');
+        camBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                camBtns.forEach(b => {
+                    b.classList.remove('bg-white/20', 'text-white');
+                    b.classList.add('text-white/60', 'hover:text-white', 'hover:bg-white/10');
+                });
+                btn.classList.add('bg-white/20', 'text-white');
+                btn.classList.remove('text-white/60', 'hover:text-white', 'hover:bg-white/10');
+
+                State.cameraMode = btn.getAttribute('data-cam');
+                // Erkin kamera rejimida chap tugma bilan ham aylantirishga ruxsat
+                controls.mouseButtons.LEFT = State.cameraMode === 'free' ? THREE.MOUSE.ROTATE : null;
+            });
+        });
+
+        // Chayon / Kaltakesak tanlash
+        const modeScorpionBtn = document.getElementById('modeScorpion');
+        const modeLizardBtn = document.getElementById('modeLizard');
+
+        modeScorpionBtn.addEventListener('click', () => {
+            State.scorpionMode = true;
+            modeScorpionBtn.className = 'species-btn hud-btn py-1.5 rounded-lg bg-white/20 text-white font-medium text-[11px]';
+            modeLizardBtn.className = 'species-btn hud-btn py-1.5 rounded-lg text-white/60 hover:text-white text-[11px]';
+            creature.buildSkeleton();
+        });
+
+        modeLizardBtn.addEventListener('click', () => {
+            State.scorpionMode = false;
+            modeLizardBtn.className = 'species-btn hud-btn py-1.5 rounded-lg bg-white/20 text-white font-medium text-[11px]';
+            modeScorpionBtn.className = 'species-btn hud-btn py-1.5 rounded-lg text-white/60 hover:text-white text-[11px]';
+            creature.buildSkeleton();
+        });
+
+        // Rang mavzulari
+        const colorBtns = document.querySelectorAll('.color-btn');
+        colorBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                colorBtns.forEach(b => {
+                    b.classList.remove('bg-white/20', 'text-white', 'font-medium');
+                    b.classList.add('text-white/65');
+                });
+                btn.classList.add('bg-white/20', 'text-white', 'font-medium');
+                btn.classList.remove('text-white/65');
+
+                const themeKey = btn.getAttribute('data-color');
+                const t = Themes[themeKey];
+                boneMaterial.color.setHex(t.boneColor);
+                boneMaterial.emissive.setHex(t.emissive);
+                ribMaterial.color.setHex(t.boneColor);
+                ribMaterial.emissive.setHex(t.emissive);
+                jointMaterial.color.setHex(t.jointColor);
+                jointMaterial.emissive.setHex(t.jointEmissive);
+                creatureGlowLight.color.setHex(t.lightColor);
+                ringMat.color.setHex(t.cursorColor);
+            });
+        });
+
+        // Tezlik slayderi
+        const speedSlider = document.getElementById('speedSlider');
+        const speedLabel = document.getElementById('speedLabel');
+        speedSlider.addEventListener('input', (e) => {
+            State.speedMultiplier = parseFloat(e.target.value);
+            speedLabel.textContent = State.speedMultiplier.toFixed(1) + 'x';
+        });
+
+        // Qovurg'a tugmasi
+        const ribToggleBtn = document.getElementById('ribToggleBtn');
+        ribToggleBtn.addEventListener('click', () => {
+            State.showRibs = !State.showRibs;
+            ribToggleBtn.textContent = State.showRibs ? 'Yoqilgan' : "O'chirilgan";
+            ribToggleBtn.className = State.showRibs
+                ? 'hud-btn px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-medium'
+                : 'hud-btn px-2.5 py-1 rounded-lg bg-white/5 text-white/50 text-[11px]';
+        });
+
+        // Panelni yig'ish / ochish
+        const settingsPanel = document.getElementById('settingsPanel');
+        const togglePanelBtn = document.getElementById('togglePanelBtn');
+        const expandPanelBtn = document.getElementById('expandPanelBtn');
+
+        togglePanelBtn.addEventListener('click', () => {
+            settingsPanel.classList.add('hidden');
+            expandPanelBtn.classList.remove('hidden');
+        });
+        expandPanelBtn.addEventListener('click', () => {
+            expandPanelBtn.classList.add('hidden');
+            settingsPanel.classList.remove('hidden');
+        });
+
+        // Ekran o'lchami o'zgarishi
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // 9. Asosiy 3D Animatsiya Sikli
+        function animate(time) {
+            requestAnimationFrame(animate);
+            const t = time || 0;
+
+            // Agar foydalanuvchi hali sichqonchani qimirlatmagan bo'lsa, jonivor 3D maydonda o'zi aylanib yuradi
+            if (!userInteracted) {
+                const autoT = t * 0.0008;
+                worldTarget.x = Math.cos(autoT) * 14;
+                worldTarget.z = Math.sin(autoT * 0.8) * 11;
+            }
+
+            // Kursor nishonini animatsiya qilish
+            cursorGroup.position.set(worldTarget.x, 0, worldTarget.z);
+            const pulse = 1 + Math.sin(t * 0.006) * 0.14;
+            cursorRing.scale.set(pulse, pulse, 1);
+
+            // Jonivor fizikasini yangilash
+            creature.update(worldTarget.x, worldTarget.z, t);
+
+            // Kamerani yangilash
+            updateCameraFollow();
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
